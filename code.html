@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Binance P2P Tracker para Escritorio</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+            color: #333;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #f0b90b;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .dashboard {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr 1fr;
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+        .metric-card {
+            background: white;
+            border-radius: 8px;
+            padding: 15px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.05);
+            border-left: 4px solid #f0b90b;
+        }
+        .metric-card h3 {
+            margin-top: 0;
+            color: #666;
+            font-size: 14px;
+        }
+        .metric-card .value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #333;
+        }
+        .chart-container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 30px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.05);
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+        th, td {
+            padding: 12px 15px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+        th {
+            background-color: #f8f8f8;
+            font-weight: 600;
+        }
+        tr:hover {
+            background-color: #f5f5f5;
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 500;
+        }
+        input, select {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        button {
+            background-color: #f0b90b;
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: background-color 0.3s;
+        }
+        button:hover {
+            background-color: #e0aa00;
+        }
+        .positive {
+            color: #28a745;
+        }
+        .negative {
+            color: #dc3545;
+        }
+        .filters {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        .export-btn {
+            margin-top: 20px;
+            background-color: #17a2b8;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📊 Binance P2P Excel Tracker</h1>
+        
+        <div class="dashboard">
+            <div class="metric-card">
+                <h3>Ganancias Totales</h3>
+                <div class="value" id="total-profit">$0.00</div>
+            </div>
+            <div class="metric-card">
+                <h3>Operaciones</h3>
+                <div class="value" id="total-ops">0</div>
+            </div>
+            <div class="metric-card">
+                <h3>Volumen Total</h3>
+                <div class="value" id="total-volume">$0.00</div>
+            </div>
+            <div class="metric-card">
+                <h3>Tasa de Ganancia</h3>
+                <div class="value" id="profit-rate">0%</div>
+            </div>
+        </div>
+
+        <div class="chart-container">
+            <canvas id="profitChart"></canvas>
+        </div>
+
+        <div class="filters">
+            <div class="form-group">
+                <label for="date-from">Desde</label>
+                <input type="date" id="date-from">
+            </div>
+            <div class="form-group">
+                <label for="date-to">Hasta</label>
+                <input type="date" id="date-to">
+            </div>
+            <div class="form-group">
+                <label for="operation-type">Tipo</label>
+                <select id="operation-type">
+                    <option value="all">Todas</option>
+                    <option value="buy">Compra</option>
+                    <option value="sell">Venta</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="asset-filter">Activo</label>
+                <select id="asset-filter">
+                    <option value="all">Todos</option>
+                    <option value="BTC">BTC</option>
+                    <option value="USDT">USDT</option>
+                    <option value="ETH">ETH</option>
+                    <option value="BNB">BNB</option>
+                </select>
+            </div>
+        </div>
+
+        <table id="operations-table">
+            <thead>
+                <tr>
+                    <th>Fecha</th>
+                    <th>Tipo</th>
+                    <th>Activo</th>
+                    <th>Cantidad</th>
+                    <th>Precio/Unidad</th>
+                    <th>Total</th>
+                    <th>Método Pago</th>
+                    <th>Ganancia</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+
+        <button id="add-operation">➕ Añadir Operación</button>
+        <button class="export-btn" id="export-csv">📤 Exportar a CSV</button>
+        <button class="export-btn" id="save-html">💾 Guardar HTML</button>
+
+        <div class="form-container" id="form-container" style="display: none; margin-top: 20px;">
+            <h3>Nueva Operación</h3>
+            <div class="form-group">
+                <label for="op-date">Fecha</label>
+                <input type="datetime-local" id="op-date" required>
+            </div>
+            <div class="form-group">
+                <label for="op-type">Tipo de Operación</label>
+                <select id="op-type" required>
+                    <option value="buy">Compra</option>
+                    <option value="sell">Venta</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="op-asset">Activo</label>
+                <select id="op-asset" required>
+                    <option value="BTC">BTC</option>
+                    <option value="USDT">USDT</option>
+                    <option value="ETH">ETH</option>
+                    <option value="BNB">BNB</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="op-amount">Cantidad</label>
+                <input type="number" id="op-amount" step="0.00000001" required>
+            </div>
+            <div class="form-group">
+                <label for="op-price">Precio por Unidad</label>
+                <input type="number" id="op-price" step="0.01" required>
+            </div>
+            <div class="form-group">
+                <label for="op-payment">Método de Pago</label>
+                <select id="op-payment" required>
+                    <option value="bank">Transferencia Bancaria</option>
+                    <option value="cash">Efectivo</option>
+                    <option value="p2p">P2P Binance</option>
+                    <option value="other">Otro</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="op-fee">Comisión/Fee</label>
+                <input type="number" id="op-fee" value="0" step="0.01">
+            </div>
+            <div class="form-group">
+                <label for="op-notes">Notas</label>
+                <input type="text" id="op-notes">
+            </div>
+            <button id="save-operation">💾 Guardar Operación</button>
+            <button id="cancel-operation" style="background-color: #6c757d;">✕ Cancelar</button>
+        </div>
+    </div>
+
+    <script>
+        // Cargar datos guardados o usar datos de ejemplo
+        let operations = JSON.parse(localStorage.getItem('p2pOperations')) || [
+            {
+                id: 1,
+                date: new Date('2023-10-15T10:30:00'),
+                type: 'buy',
+                asset: 'BTC',
+                amount: 0.05,
+                price: 28000,
+                payment: 'bank',
+                fee: 15,
+                notes: 'Compra inicial'
+            },
+            {
+                id: 2,
+                date: new Date('2023-10-20T15:45:00'),
+                type: 'sell',
+                asset: 'BTC',
+                amount: 0.02,
+                price: 30000,
+                payment: 'p2p',
+                fee: 10,
+                notes: 'Primera venta con ganancia'
+            }
+        ];
+
+        // Variables para el gráfico
+        let profitChart = null;
+
+        // Elementos del DOM
+        const operationsTable = document.querySelector('#operations-table tbody');
+        const formContainer = document.getElementById('form-container');
+        const addOperationBtn = document.getElementById('add-operation');
+        const saveOperationBtn = document.getElementById('save-operation');
+        const cancelOperationBtn = document.getElementById('cancel-operation');
+        const exportCsvBtn = document.getElementById('export-csv');
+
+        // Filtros
+        const dateFromFilter = document.getElementById('date-from');
+        const dateToFilter = document.getElementById('date-to');
+        const typeFilter = document.getElementById('operation-type');
+        const assetFilter = document.getElementById('asset-filter');
+
+        // Cargar operaciones al iniciar
+        document.addEventListener('DOMContentLoaded', function() {
+            renderOperations();
+            updateDashboard();
+            renderChart();
+            
+            // Establecer fechas predeterminadas para filtros
+            const today = new Date();
+            const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
+            dateFromFilter.valueAsDate = firstDay;
+            dateToFilter.valueAsDate = today;
+            
+            // Event listeners para filtros
+            [dateFromFilter, dateToFilter, typeFilter, assetFilter].forEach(filter => {
+                filter.addEventListener('change', function() {
+                    renderOperations();
+                    updateDashboard();
+                    renderChart();
+                });
+            });
+        });
+
+        // Mostrar/ocultar formulario
+        addOperationBtn.addEventListener('click', function() {
+            formContainer.style.display = 'block';
+            // Resetear formulario
+            document.getElementById('op-date').valueAsDate = new Date();
+            document.getElementById('op-amount').value = '';
+            document.getElementById('op-price').value = '';
+            document.getElementById('op-fee').value = '0';
+            document.getElementById('op-notes').value = '';
+        });
+
+        cancelOperationBtn.addEventListener('click', function() {
+            formContainer.style.display = 'none';
+        });
+
+        // Guardar nueva operación
+        saveOperationBtn.addEventListener('click', function() {
+            const opDate = document.getElementById('op-date').value;
+            const opType = document.getElementById('op-type').value;
+            const opAsset = document.getElementById('op-asset').value;
+            const opAmount = parseFloat(document.getElementById('op-amount').value);
+            const opPrice = parseFloat(document.getElementById('op-price').value);
+            const opPayment = document.getElementById('op-payment').value;
+            const opFee = parseFloat(document.getElementById('op-fee').value) || 0;
+            const opNotes = document.getElementById('op-notes').value;
+
+            if (!opDate || isNaN(opAmount) || isNaN(opPrice)) {
+                alert('Por favor completa todos los campos requeridos');
+                return;
+            }
+
+            const newId = operations.length > 0 ? Math.max(...operations.map(op => op.id)) + 1 : 1;
+
+            operations.push({
+                id: newId,
+                date: new Date(opDate),
+                type: opType,
+                asset: opAsset,
+                amount: opAmount,
+                price: opPrice,
+                payment: opPayment,
+                fee: opFee,
+                notes: opNotes
+            });
+            localStorage.setItem('p2pOperations', JSON.stringify(operations));
+
+            formContainer.style.display = 'none';
+            renderOperations();
+            updateDashboard();
+            renderChart();
+        });
+
+        // Guardar como archivo HTML
+        document.getElementById('save-html').addEventListener('click', function() {
+            const htmlContent = document.documentElement.outerHTML;
+            const blob = new Blob([htmlContent], { type: 'text/html' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.setAttribute('href', url);
+            link.setAttribute('download', 'Binance_P2P_Tracker.html');
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        });
+
+        // Exportar a CSV
+        exportCsvBtn.addEventListener('click', function() {
+            const headers = [
+                'Fecha', 'Tipo', 'Activo', 'Cantidad', 'Precio/Unidad', 
+                'Total', 'Método Pago', 'Comisión', 'Ganancia', 'Notas'
+            ];
+            
+            const filteredOps = filterOperations();
+            
+            let csvContent = headers.join(',') + '\n';
+            
+            filteredOps.forEach(op => {
+                const total = (op.price * op.amount).toFixed(2);
+                let profit = 0;
+                
+                // Ganancia aproximada: para ventas (precio venta - precio compra medio)
+                if (op.type === 'sell') {
+                    const avgBuyPrice = calculateAverageBuyPrice(op.asset, op.date);
+                    if (avgBuyPrice) {
+                        profit = (op.price - avgBuyPrice) * op.amount - (op.fee || 0);
+                    }
+                }
+                
+                const row = [
+                    op.date.toISOString(),
+                    op.type === 'buy' ? 'Compra' : 'Venta',
+                    op.asset,
+                    op.amount,
+                    op.price.toFixed(2),
+                    total,
+                    getPaymentMethod(op.payment),
+                    op.fee || 0,
+                    profit.toFixed(2),
+                    `"${op.notes || ''}"`
+                ];
+                
+                csvContent += row.join(',') + '\n';
+            });
+            
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.setAttribute('href', url);
+            link.setAttribute('download', `operaciones_p2p_${new Date().toISOString().slice(0,10)}.csv`);
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        });
+
+        // Función para calcular el precio de compra medio para un activo
+        function calculateAverageBuyPrice(asset, beforeDate) {
+            const relevantOps = operations.filter(op => 
+                op.type === 'buy' && 
+                op.asset === asset && 
+                (!beforeDate || op.date < beforeDate)
+            );
+            
+            if (relevantOps.length === 0) return null;
+            
+            const totalAmount = relevantOps.reduce((sum, op) => sum + op.amount, 0);
+            const totalValue = relevantOps.reduce((sum, op) => sum + (op.amount * op.price), 0);
+            
+            return totalValue / totalAmount;
+        }
+
+        // Función para filtrar operaciones según los filtros aplicados
+        function filterOperations() {
+            const dateFrom = dateFromFilter.valueAsDate;
+            const dateTo = dateToFilter.valueAsDate;
+            const type = typeFilter.value;
+            const asset = assetFilter.value;
+            
+            return operations.filter(op => {
+                // Filtro de fechas
+                if (dateFrom && op.date < dateFrom) return false;
+                if (dateTo && op.date > dateTo) return false;
+                
+                // Filtro de tipo
+                if (type !== 'all' && op.type !== type) return false;
+                
+                // Filtro de activo
+                if (asset !== 'all' && op.asset !== asset) return false;
+                
+                return true;
+            }).sort((a, b) => b.date - a.date); // Ordenar por fecha descendente
+        }
+
+        // Función para renderizar las operaciones en la tabla
+        function renderOperations() {
+            const filteredOps = filterOperations();
+            
+            operationsTable.innerHTML = '';
+            
+            filteredOps.forEach(op => {
+                const row = document.createElement('tr');
+                
+                const total = op.price * op.amount;
+                let profit = 0;
+                
+                // Calcular ganancia aproximada para ventas
+                if (op.type === 'sell') {
+                    const avgBuyPrice = calculateAverageBuyPrice(op.asset, op.date);
+                    if (avgBuyPrice) {
+                        profit = (op.price - avgBuyPrice) * op.amount - (op.fee || 0);
+                    }
+                }
+                
+                row.innerHTML = `
+                    <td>${op.date.toLocaleString()}</td>
+                    <td>${op.type === 'buy' ? 'Compra' : 'Venta'}</td>
+                    <td>${op.asset}</td>
+                    <td>${op.type === 'buy' ? op.amount : -op.amount}</td>
+                    <td>${op.price.toFixed(2)}</td>
+                    <td>${total.toFixed(2)}</td>
+                    <td>${getPaymentMethod(op.payment)}</td>
+                    <td class="${profit >= 0 ? 'positive' : 'negative'}">${profit.toFixed(2)}</td>
+                    <td><button class="delete-btn" data-id="${op.id}">Eliminar</button></td>
+                `;
+                
+                operationsTable.appendChild(row);
+            });
+            
+            // Agregar event listeners a los botones de eliminar
+            document.querySelectorAll('.delete-btn').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const id = parseInt(this.getAttribute('data-id'));
+                    operations = operations.filter(op => op.id !== id);
+                    renderOperations();
+                    updateDashboard();
+                    renderChart();
+                });
+            });
+        }
+
+        // Función para obtener el nombre del método de pago
+        function getPaymentMethod(code) {
+            const methods = {
+                'bank': 'Transferencia Bancaria',
+                'cash': 'Efectivo',
+                'p2p': 'P2P Binance',
+                'other': 'Otro'
+            };
+            return methods[code] || 'Desconocido';
+        }
+
+        // Función para actualizar el dashboard con métricas
+        function updateDashboard() {
+            const filteredOps = filterOperations();
+            
+            // Calcular métricas
+            const totalProfit = filteredOps.reduce((sum, op) => {
+                if (op.type === 'sell') {
+                    const avgBuyPrice = calculateAverageBuyPrice(op.asset, op.date);
+                    if (avgBuyPrice) {
+                        return sum + ((op.price - avgBuyPrice) * op.amount) - (op.fee || 0);
+                    }
+                }
+                return sum;
+            }, 0);
+            
+            const totalVolume = filteredOps.reduce((sum, op) => sum + (op.price * op.amount), 0);
+            
+            // Actualizar UI
+            document.getElementById('total-profit').textContent = `$${totalProfit.toFixed(2)}`;
+            document.getElementById('total-ops').textContent = filteredOps.length;
+            document.getElementById('total-volume').textContent = `$${totalVolume.toFixed(2)}`;
+            
+            const profitRate = totalVolume > 0 ? (totalProfit / totalVolume) * 100 : 0;
+            document.getElementById('profit-rate').textContent = `${profitRate.toFixed(2)}%`;
+        }
+
+        // Función para renderizar el gráfico de ganancias
+        function renderChart() {
+            const filteredOps = filterOperations();
+            const ctx = document.getElementById('profitChart').getContext('2d');
+            
+            // Agrupar operaciones por día
+            const dailyData = {};
+            filteredOps.forEach(op => {
+                const dateStr = op.date.toISOString().split('T')[0];
+                if (!dailyData[dateStr]) {
+                    dailyData[dateStr] = { date: dateStr, profit: 0, volume: 0 };
+                }
+                
+                if (op.type === 'sell') {
+                    const avgBuyPrice = calculateAverageBuyPrice(op.asset, op.date);
+                    if (avgBuyPrice) {
+                        dailyData[dateStr].profit += (op.price - avgBuyPrice) * op.amount - (op.fee || 0);
+                    }
+                }
+                dailyData[dateStr].volume += op.price * op.amount;
+            });
+            
+            const sortedDays = Object.values(dailyData).sort((a, b) => new Date(a.date) - new Date(b.date));
+            
+            // Destruir el gráfico anterior si existe
+            if (profitChart) {
+                profitChart.destroy();
+            }
+            
+            profitChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: sortedDays.map(day => day.date),
+                    datasets: [
+                        {
+                            label: 'Ganancias',
+                            data: sortedDays.map(day => day.profit),
+                            backgroundColor: 'rgba(75, 192, 192, 0.6)',
+                            borderColor: 'rgba(75, 192, 192, 1)',
+                            borderWidth: 1,
+                            yAxisID: 'y'
+                        },
+                        {
+                            label: 'Volumen',
+                            data: sortedDays.map(day => day.volume),
+                            backgroundColor: 'rgba(54, 162, 235, 0.6)',
+                            borderColor: 'rgba(54, 162, 235, 1)',
+                            borderWidth: 1,
+                            type: 'line',
+                            yAxisID: 'y1'
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    interaction: {
+                        mode: 'index',
+                        intersect: false,
+                    },
+                    scales: {
+                        y: {
+                            type: 'linear',
+                            display: true,
+                            position: 'left',
+                            title: {
+                                display: true,
+                                text: 'Ganancias'
+                            }
+                        },
+                        y1: {
+                            type: 'linear',
+                            display: true,
+                            position: 'right',
+                            grid: {
+                                drawOnChartArea: false,
+                            },
+                            title: {
+                                display: true,
+                                text: 'Volumen'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+    </script>
+</body>
+</html>
+
